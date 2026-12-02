@@ -7,7 +7,7 @@
 //! `size = 5` の初期化は `2^25` 通りの探索になるので、release ビルドで実行すること。
 
 use super::to_percentages;
-use crate::math::permutation;
+use crate::math::{add, mul, permutation, OVERFLOW};
 
 pub struct CellSearchSolver {
     size: u128,
@@ -24,13 +24,16 @@ pub struct CellSearchSolver {
 
 impl CellSearchSolver {
     /// # Panics
-    /// `size` が偶数のとき、または `range < size` のとき。
+    /// `size` が偶数のとき、`range < size` のとき、またはカードの総数が u128 に収まらないとき。
+    /// カード総数が u128 に収まれば、途中の値 (どれもカード総数以下) も収まる。
     pub fn new(size: u128, range: u128) -> Self {
         assert!(size % 2 == 1, "size must be odd (the center cell is free)");
         assert!(range >= size, "range must be >= size");
 
-        let all_cards =
-            permutation(range, size).pow(size as u32 - 1) * permutation(range, size - 1);
+        let all_cards = permutation(range, size)
+            .checked_pow(size as u32 - 1)
+            .map(|x| mul(x, permutation(range, size - 1)))
+            .expect(OVERFLOW);
         let mut called_per_column = vec![0; size as usize];
         called_per_column[size as usize / 2] = 1;
 
@@ -107,17 +110,27 @@ impl CellSearchSolver {
                     if filled == 0 || filled > called || called + n > filled + self.range + 1 {
                         continue 'pattern;
                     }
-                    ways *= permutation(called - 1, filled - 1)
-                        * permutation(self.range + 1 - called, n - filled);
+                    ways = mul(
+                        ways,
+                        mul(
+                            permutation(called - 1, filled - 1),
+                            permutation(self.range + 1 - called, n - filled),
+                        ),
+                    );
                 } else {
                     if filled > called || called + n > filled + self.range {
                         continue 'pattern;
                     }
-                    ways *=
-                        permutation(called, filled) * permutation(self.range - called, n - filled);
+                    ways = mul(
+                        ways,
+                        mul(
+                            permutation(called, filled),
+                            permutation(self.range - called, n - filled),
+                        ),
+                    );
                 }
             }
-            cards += ways * self.patterns[p as usize][lines];
+            cards = add(cards, mul(ways, self.patterns[p as usize][lines]));
         }
         cards
     }

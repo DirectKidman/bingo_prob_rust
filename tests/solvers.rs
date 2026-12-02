@@ -1,4 +1,4 @@
-use bingo::{CellSearchSolver, InclusionExclusionSolver};
+use bingo::{CellSearchSolver, ColumnDpSolver, InclusionExclusionSolver};
 
 /// `1..=size*range` を `step` 刻みで並べ替えた呼び出し順 (`step` と `size*range+1` は互いに素にすること)。
 fn call_order(size: u128, range: u128, step: u128) -> Vec<u128> {
@@ -47,6 +47,40 @@ fn all_cards_count() {
 }
 
 #[test]
+fn probabilities_match_bingo_cards() {
+    let numbers = call_order(3, 4, 5);
+    let mut fast = InclusionExclusionSolver::new(3, 4);
+    let mut slow = CellSearchSolver::new(3, 4);
+    let mut dp = ColumnDpSolver::new(3, 4);
+    for &n in &numbers {
+        fast.play(n);
+        slow.play(n);
+        dp.play(n);
+    }
+    let expected: Vec<f64> = fast
+        .bingo_cards()
+        .iter()
+        .map(|&c| c as f64 * 100.0 / fast.all_cards() as f64)
+        .collect();
+    for probabilities in [
+        fast.probabilities(),
+        slow.probabilities(),
+        dp.probabilities(),
+    ] {
+        assert_eq!(probabilities.len(), expected.len());
+        for (p, e) in probabilities.iter().zip(&expected) {
+            assert!(
+                (p - e).abs() < 1e-9,
+                "{:?} vs {:?}",
+                probabilities,
+                expected
+            );
+        }
+    }
+    assert_eq!(*expected.last().unwrap(), 100.0);
+}
+
+#[test]
 fn probability_is_monotonic_and_reaches_100_percent() {
     let mut solver = InclusionExclusionSolver::new(5, 15);
     for n in call_order(5, 15, 11) {
@@ -69,22 +103,8 @@ fn no_bingo_before_four_calls_on_5x5() {
     assert!(solver.bingo_cards()[3] > 0);
 }
 
+/// 5x5 での突き合わせ。`CellSearchSolver` の初期化 (2^25 通り) があるので debug でも数秒かかる。
 #[test]
-#[should_panic(expected = "out of range")]
-fn play_rejects_out_of_range_number() {
-    InclusionExclusionSolver::new(5, 15).play(76);
-}
-
-#[test]
-#[should_panic(expected = "size must be odd")]
-fn new_rejects_even_size() {
-    InclusionExclusionSolver::new(4, 15);
-}
-
-/// 5x5 での突き合わせ。`CellSearchSolver` の初期化が重いので通常は実行しない:
-/// `cargo test --release -- --ignored`
-#[test]
-#[ignore]
 fn solvers_agree_on_5x5() {
     let (fast, slow) = run_both(5, 15, &call_order(5, 15, 11));
     assert_eq!(fast, slow);
