@@ -102,3 +102,14 @@ fn gcd(a: u128, b: u128) -> u128 {
         gcd(b, a % b)
     }
 }
+
+#[test]
+fn forecast_after_all_numbers_called() {
+    let mut solver = ColumnDpSolver::new(3, 4);
+    for n in 1..=12 {
+        solver.play(n);
+    }
+    let one = num_rational::BigRational::from_integer(1.into());
+    assert_eq!(solver.forecast_exact(), vec![one]);
+    assert_eq!(solver.forecast(), vec![100.0]);
+}

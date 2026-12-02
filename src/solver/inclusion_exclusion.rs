@@ -14,7 +14,7 @@ use num_rational::BigRational;
 use num_traits::{One, ToPrimitive, Zero};
 
 use super::to_percentages;
-use crate::math::{binomial_row, PermutationTable};
+use crate::math::{binomial_row, mul, PermutationTable, OVERFLOW};
 
 pub struct InclusionExclusionSolver {
     size: u128,
@@ -32,13 +32,19 @@ pub struct InclusionExclusionSolver {
 
 impl InclusionExclusionSolver {
     /// # Panics
-    /// `size` が偶数のとき、または `range < size` のとき。
+    /// `size` が偶数のとき、`range < size` のとき、またはカードの総数が u128 に収まらないとき
+    /// (例えば 7x7 で `range >= 10`。そのサイズは [`ColumnDpSolver`](super::ColumnDpSolver) を使うこと)。
+    /// カード総数が u128 に収まれば、`play` の途中の計算が u128 を超えても正確に数えられる。
     pub fn new(size: u128, range: u128) -> Self {
         assert!(size % 2 == 1, "size must be odd (the center cell is free)");
         assert!(range >= size, "range must be >= size");
 
         let perm = PermutationTable::new(range, size);
-        let all_cards = perm.get(range, size).pow(size as u32 - 1) * perm.get(range, size - 1);
+        let all_cards = perm
+            .get(range, size)
+            .checked_pow(size as u32 - 1)
+            .map(|x| mul(x, perm.get(range, size - 1)))
+            .expect(OVERFLOW);
 
         let mut solver = InclusionExclusionSolver {
             size,
@@ -106,7 +112,10 @@ impl InclusionExclusionSolver {
     fn count_bingo_cards(&self) -> u128 {
         let n = self.size;
         let center = n / 2;
-        let mut bingo_cards = 0i128;
+        // 各項 (ライン集合 L を全て揃えたカードの枚数) はカード総数以下なので u128 に収まるが、
+        // 足し引きの途中の値は u128 を超えうる。そこで 2^128 を法として足し引きする。
+        // 答えは 0 以上カード総数以下で u128 に収まるので、法の下で計算しても正確に求まる。
+        let mut bingo_cards = 0u128;
 
         for (lines, line_sets) in self.required_cells.iter().enumerate() {
             for cells in line_sets {
@@ -119,22 +128,27 @@ impl InclusionExclusionSolver {
                         break;
                     }
                     let column_cells = if c == center { n - 1 } else { n };
-                    ways *= self.perm.get(called, needed)
-                        * self.perm.get(self.range - needed, column_cells - needed);
+                    ways = mul(
+                        ways,
+                        mul(
+                            self.perm.get(called, needed),
+                            self.perm.get(self.range - needed, column_cells - needed),
+                        ),
+                    );
                 }
                 if lines % 2 == 1 {
-                    bingo_cards += ways as i128;
+                    bingo_cards = bingo_cards.wrapping_add(ways);
                 } else {
-                    bingo_cards -= ways as i128;
+                    bingo_cards = bingo_cards.wrapping_sub(ways);
                 }
             }
         }
 
         assert!(
-            bingo_cards >= 0,
-            "inclusion-exclusion produced a negative count"
+            bingo_cards <= self.all_cards,
+            "inclusion-exclusion produced an impossible count"
         );
-        bingo_cards as u128
+        bingo_cards
     }
 
     /// 数字 `number` (`1..=size*range`) を呼び、その時点でビンゴしているカードの枚数を返す。

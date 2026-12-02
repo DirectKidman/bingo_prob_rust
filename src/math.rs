@@ -3,13 +3,29 @@
 use num_bigint::BigUint;
 use num_traits::One;
 
+/// u128 に収まらなかったときのメッセージ。
+/// release ビルドでは桁あふれが黙って折り返すので、それで間違った値にならないよう
+/// [`mul`] / [`add`] で桁あふれを検出してこれで panic する。
+pub(crate) const OVERFLOW: &str =
+    "count overflowed u128; use ColumnDpSolver for this card size and range";
+
+/// 桁あふれしたら panic する掛け算。
+pub(crate) fn mul(a: u128, b: u128) -> u128 {
+    a.checked_mul(b).expect(OVERFLOW)
+}
+
+/// 桁あふれしたら panic する足し算。
+pub(crate) fn add(a: u128, b: u128) -> u128 {
+    a.checked_add(b).expect(OVERFLOW)
+}
+
 /// 順列 `P(n, r) = n! / (n - r)!` を計算する。
 ///
 /// # Panics
-/// `n < r` のとき。
+/// `n < r` のとき、または結果が u128 に収まらないとき。
 pub fn permutation(n: u128, r: u128) -> u128 {
     assert!(n >= r, "permutation: n ({}) must be >= r ({})", n, r);
-    (0..r).map(|i| n - i).product()
+    (0..r).fold(1, |acc, i| mul(acc, n - i))
 }
 
 /// 二項係数の行 `[C(n, 0), C(n, 1), ..., C(n, n)]`。
@@ -23,7 +39,7 @@ pub fn binomial_row(n: u128) -> Vec<BigUint> {
 }
 
 /// `P(n, r)` (`n <= max_n`, `r <= max_r`) を事前計算したテーブル。
-/// `n < r` のときは 0 を返す。
+/// `n < r` のときは 0 を返す。値が u128 に収まらないときは `new` が panic する。
 pub struct PermutationTable {
     table: Vec<Vec<u128>>,
 }
@@ -34,7 +50,7 @@ impl PermutationTable {
         for (n, row) in table.iter_mut().enumerate() {
             row[0] = 1;
             for r in 1..=(max_r as usize).min(n) {
-                row[r] = (n - r + 1) as u128 * row[r - 1];
+                row[r] = mul((n - r + 1) as u128, row[r - 1]);
             }
         }
         PermutationTable { table }
@@ -61,6 +77,19 @@ mod tests {
     #[should_panic]
     fn permutation_panics_when_r_exceeds_n() {
         permutation(3, 4);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflowed u128")]
+    fn permutation_panics_on_overflow() {
+        // 40! > u128::MAX
+        permutation(40, 40);
+    }
+
+    #[test]
+    #[should_panic(expected = "overflowed u128")]
+    fn table_panics_on_overflow() {
+        PermutationTable::new(40, 40);
     }
 
     #[test]

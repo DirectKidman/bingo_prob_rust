@@ -55,6 +55,9 @@ InclusionExclusionSolverの方は
 
 5x5 では InclusionExclusionSolver と同程度か少し遅いですが、7x7 以上ではこちらが使えます。
 
+CellSearchSolver と InclusionExclusionSolver は u128 で数えるので、カードの総数が u128 に収まらない設定 (例: 7x7 で各列 10 個以上) は `new` が panic します。
+カードの総数さえ収まれば、InclusionExclusionSolver の途中の足し引きが u128 を超えても 2^128 を法として計算しているので正確に求まります。
+
 ## 呼び出し順を全通り平均した確率
 上の2つは「決まった呼び出し順」でのビンゴ確率ですが、`forecast` を使うと (`InclusionExclusionSolver` / `ColumnDpSolver` どちらにもあります)、
 **ここから先の呼び出し順を全通り平均したときの、各ターンまでにビンゴしている確率**を厳密に計算できます。
@@ -98,10 +101,10 @@ println!("{:?}", solver.probabilities());              // 各ターンのビン�
 
 ## テスト
 ```bash
-cargo test
-# 5x5 で2つのソルバーを突き合わせる重いテスト
-cargo test --release -- --ignored
+cargo test            # debug で 10 秒程度 (5x5 の全探索ソルバーとの突き合わせを含む)
+cargo test --release  # release ビルドでも同じテストが通ること (桁あふれの扱いが debug と違うため)
 ```
+3つのソルバーの突き合わせ、総当たりとの一致、手計算の値、入力チェック、u128 の桁あふれの扱いをテストしています。
 GUI、条件付き確率、などなど実装することはまだまだあります。Documentもコメントも全く書いてないですしおすし。
 心の余裕があれば、Pythonバージョンも実装して速度比較なんかしてみたいものですね。
 

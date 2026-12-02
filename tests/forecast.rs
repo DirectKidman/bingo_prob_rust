@@ -103,3 +103,14 @@ fn partial_state_is_consistent_with_play() {
     assert!(p.windows(2).all(|w| w[0] <= w[1]));
     assert_eq!(*p.last().unwrap(), ratio(1, 1));
 }
+
+#[test]
+fn forecast_after_all_numbers_called() {
+    let mut solver = InclusionExclusionSolver::new(3, 4);
+    for n in 1..=12 {
+        solver.play(n);
+    }
+    // 残り 0 個なので、現在 (= 確実にビンゴ) の 1 要素だけ。
+    assert_eq!(solver.forecast_exact(), vec![ratio(1, 1)]);
+    assert_eq!(solver.forecast(), vec![100.0]);
+}
